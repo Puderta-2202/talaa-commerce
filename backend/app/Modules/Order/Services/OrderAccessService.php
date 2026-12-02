@@ -3,6 +3,7 @@
 namespace App\Modules\Order\Services;
 
 use App\Models\Order;
+use App\Models\Store;
 use App\Models\User;
 
 class OrderAccessService
@@ -12,11 +13,13 @@ class OrderAccessService
      */
     public function canViewAllOrders(User $user): bool
     {
-        return $user->hasAnyRole([
-            'super_admin',
-            'admin',
-            'staff',
-        ]);
+        foreach (['super_admin', 'admin', 'staff'] as $role) {
+            if ($user->hasRole($role)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -28,16 +31,13 @@ class OrderAccessService
             return true;
         }
 
-        $store = \App\Models\Store::query()
-            ->find($storeId);
+        $store = Store::query()->find($storeId);
 
         if (! $store) {
             return false;
         }
 
-        $isOwner = (int) $store->owner_id === (int) $user->id;
-
-        if ($isOwner) {
+        if ((int) $store->owner_id === (int) $user->id) {
             return true;
         }
 
@@ -53,6 +53,16 @@ class OrderAccessService
      */
     public function canAccessOrder(User $user, Order $order): bool
     {
+        // Customer can access their own order.
+        $isCustomer = $order->orderGroup()
+            ->where('user_id', $user->id)
+            ->exists();
+
+        if ($isCustomer) {
+            return true;
+        }
+
+        // Admin, staff, and authorized store members.
         return $this->canAccessStore(
             $user,
             (int) $order->store_id
