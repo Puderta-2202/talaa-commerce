@@ -44,6 +44,10 @@ class PaymentMethodController extends Controller
             ->orderBy('name')
             ->paginate(15);
 
+        $paymentMethods->getCollection()->transform(
+            fn (PaymentMethod $method): array => $this->serializePaymentMethod($method)
+        );
+
         return response()->json($paymentMethods);
     }
 
@@ -59,7 +63,7 @@ class PaymentMethodController extends Controller
 
         return response()->json([
             'message' => 'Payment method created successfully.',
-            'data' => $paymentMethod,
+            'data' => $this->serializePaymentMethod($paymentMethod),
         ], 201);
     }
 
@@ -70,7 +74,7 @@ class PaymentMethodController extends Controller
         PaymentMethod $paymentMethod
     ): JsonResponse {
         return response()->json([
-            'data' => $paymentMethod,
+            'data' => $this->serializePaymentMethod($paymentMethod),
         ]);
     }
 
@@ -85,7 +89,7 @@ class PaymentMethodController extends Controller
 
         return response()->json([
             'message' => 'Payment method updated successfully.',
-            'data' => $paymentMethod->fresh(),
+            'data' => $this->serializePaymentMethod($paymentMethod->fresh()),
         ]);
     }
 
@@ -106,5 +110,22 @@ class PaymentMethodController extends Controller
         return response()->json([
             'message' => 'Payment method deleted successfully.',
         ]);
+    }
+
+    private function serializePaymentMethod(PaymentMethod $method): array
+    {
+        return [
+            'id' => $method->id,
+            'code' => $method->code,
+            'name' => $method->name,
+            'type' => $method->type,
+            'provider' => $method->provider,
+            'instructions' => $method->instructions,
+            'configuration' => $method->safePublicConfiguration(),
+            'is_active' => $method->is_active,
+            'sort_order' => $method->sort_order,
+            'created_at' => $method->created_at,
+            'updated_at' => $method->updated_at,
+        ];
     }
 }

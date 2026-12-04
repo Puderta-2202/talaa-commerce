@@ -17,9 +17,9 @@ class InventoryService
      * Create inventory for a simple product.
      */
     public function createForProduct(
-    Product $product,
-    int $quantity = 0,
-    int $lowStockThreshold = 5
+        Product $product,
+        int $quantity = 0,
+        int $lowStockThreshold = 5
     ): Inventory {
         return DB::transaction(function () use (
             $product,
@@ -69,9 +69,9 @@ class InventoryService
      * Create inventory for a product variant.
      */
     public function createForVariant(
-    ProductVariant $variant,
-    int $quantity = 0,
-    int $lowStockThreshold = 5
+        ProductVariant $variant,
+        int $quantity = 0,
+        int $lowStockThreshold = 5
     ): Inventory {
         return DB::transaction(function () use (
             $variant,
@@ -122,10 +122,10 @@ class InventoryService
      * Add stock.
      */
     public function stockIn(
-    int $inventoryId,
-    int $quantity,
-    ?string $notes = null,
-    ?int $userId = null
+        int $inventoryId,
+        int $quantity,
+        ?string $notes = null,
+        ?int $userId = null
     ): InventoryMovement {
         $this->validatePositiveQuantity($quantity);
 
@@ -142,10 +142,10 @@ class InventoryService
      * Remove stock.
      */
     public function stockOut(
-    int $inventoryId,
-    int $quantity,
-    ?string $notes = null,
-    ?int $userId = null
+        int $inventoryId,
+        int $quantity,
+        ?string $notes = null,
+        ?int $userId = null
     ): InventoryMovement {
         $this->validatePositiveQuantity($quantity);
 
@@ -159,10 +159,10 @@ class InventoryService
     }
 
     public function adjustStock(
-    int $inventoryId,
-    int $newQuantity,
-    ?string $notes = null,
-    ?int $userId = null
+        int $inventoryId,
+        int $newQuantity,
+        ?string $notes = null,
+        ?int $userId = null
     ): InventoryMovement {
         if ($newQuantity < 0) {
             throw ValidationException::withMessages([
@@ -228,20 +228,24 @@ class InventoryService
         int $inventoryId,
         int $quantity,
         ?string $notes = null,
-        ?int $userId = null
+        ?int $userId = null,
+        ?string $referenceType = null,
+        ?int $referenceId = null
     ): InventoryMovement {
         return DB::transaction(function () use (
             $inventoryId,
             $quantity,
             $notes,
-            $userId
+            $userId,
+            $referenceType,
+            $referenceId
         ) {
             $this->validatePositiveQuantity($quantity);
 
             $inventory = Inventory::query()
                 ->lockForUpdate()
                 ->findOrFail($inventoryId);
-            
+
             $this->ensureInventoryTrackingEnabled($inventory);
 
             $available = $inventory->quantity
@@ -269,7 +273,9 @@ class InventoryService
                 $reservedBefore,
                 $inventory->reserved_quantity,
                 $notes,
-                $userId
+                $userId,
+                $referenceType,
+                $referenceId
             );
         });
     }
@@ -281,21 +287,23 @@ class InventoryService
         int $inventoryId,
         int $quantity,
         ?string $notes = null,
-        ?int $userId = null
+        ?int $userId = null,
+        ?string $referenceType = null,
+        ?int $referenceId = null
     ): InventoryMovement {
         return DB::transaction(function () use (
             $inventoryId,
             $quantity,
             $notes,
-            $userId
+            $userId,
+            $referenceType,
+            $referenceId
         ) {
             $this->validatePositiveQuantity($quantity);
 
             $inventory = Inventory::query()
                 ->lockForUpdate()
                 ->findOrFail($inventoryId);
-            
-                $this->ensureInventoryTrackingEnabled($inventory);
 
             if ($inventory->reserved_quantity < $quantity) {
                 throw ValidationException::withMessages([
@@ -319,7 +327,9 @@ class InventoryService
                 $reservedBefore,
                 $inventory->reserved_quantity,
                 $notes,
-                $userId
+                $userId,
+                $referenceType,
+                $referenceId
             );
         });
     }
@@ -346,7 +356,7 @@ class InventoryService
             $inventory = Inventory::query()
                 ->lockForUpdate()
                 ->findOrFail($inventoryId);
-            
+
             $this->ensureInventoryTrackingEnabled($inventory);
 
             $before = $inventory->quantity;
@@ -390,7 +400,9 @@ class InventoryService
         int $reservedBefore,
         int $reservedAfter,
         ?string $notes,
-        ?int $userId
+        ?int $userId,
+        ?string $referenceType = null,
+        ?int $referenceId = null
     ): InventoryMovement {
         return $inventory->movements()->create([
             'type' => $type,
@@ -399,6 +411,8 @@ class InventoryService
             'quantity_after' => $quantityAfter,
             'reserved_quantity_before' => $reservedBefore,
             'reserved_quantity_after' => $reservedAfter,
+            'reference_type' => $referenceType,
+            'reference_id' => $referenceId,
             'notes' => $notes,
             'created_by' => $userId,
         ]);

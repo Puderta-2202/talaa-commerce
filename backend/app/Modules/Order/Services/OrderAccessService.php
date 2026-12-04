@@ -5,6 +5,8 @@ namespace App\Modules\Order\Services;
 use App\Models\Order;
 use App\Models\Store;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 class OrderAccessService
 {
@@ -46,6 +48,32 @@ class OrderAccessService
             ->whereIn('role', ['manager', 'staff'])
             ->where('status', 'active')
             ->exists();
+    }
+
+    /**
+     * Get store IDs the user may access.
+     *
+     * A null result means the user has cross-store access.
+     *
+     * @return Collection<int, int>|null
+     */
+    public function accessibleStoreIds(User $user): ?Collection
+    {
+        if ($this->canViewAllOrders($user)) {
+            return null;
+        }
+
+        return Store::query()
+            ->where(function (Builder $query) use ($user) {
+                $query->where('owner_id', $user->id)
+                    ->orWhereHas('members', function (Builder $memberQuery) use ($user) {
+                        $memberQuery
+                            ->where('user_id', $user->id)
+                            ->whereIn('role', ['manager', 'staff'])
+                            ->where('status', 'active');
+                    });
+            })
+            ->pluck('id');
     }
 
     /**

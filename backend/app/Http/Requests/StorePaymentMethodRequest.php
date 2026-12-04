@@ -3,7 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class StorePaymentMethodRequest extends FormRequest
 {
@@ -45,6 +45,10 @@ class StorePaymentMethodRequest extends FormRequest
                 'nullable',
                 'array',
             ],
+            'secret_configuration' => [
+                'nullable',
+                'array',
+            ],
             'is_active' => [
                 'sometimes',
                 'boolean',
@@ -55,5 +59,35 @@ class StorePaymentMethodRequest extends FormRequest
                 'min:0',
             ],
         ];
+    }
+
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                $configuration = $this->input('configuration', []);
+                if (is_array($configuration)) {
+                    $this->rejectSecretsInPublicConfiguration(
+                        $configuration,
+                        'configuration',
+                        $validator
+                    );
+                }
+            },
+        ];
+    }
+
+    private function rejectSecretsInPublicConfiguration(
+        array $configuration,
+        string $path,
+        Validator $validator
+    ): void {
+        foreach ($configuration as $key => $value) {
+            if (preg_match('/secret|password|credential|private|api[_-]?key|access[_-]?token|refresh[_-]?token|(^|[_-])token([_-]|$)/i', (string) $key)) {
+                $validator->errors()->add($path.'.'.$key, 'Store credentials under secret_configuration.');
+            } elseif (is_array($value)) {
+                $this->rejectSecretsInPublicConfiguration($value, $path.'.'.$key, $validator);
+            }
+        }
     }
 }

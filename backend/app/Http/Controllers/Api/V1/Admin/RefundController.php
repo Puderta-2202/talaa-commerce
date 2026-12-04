@@ -3,16 +3,37 @@
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\InitiateRefundRequest;
 use App\Models\PaymentRefund;
-use App\Modules\Payment\Services\PaymentRefundService;
+use App\Modules\Payment\Services\PaymentLifecycleService;
+use App\Modules\Settlement\Services\SettlementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class RefundController extends Controller
 {
-    public function __construct(
-        protected PaymentRefundService $refundService
-    ) {}
+    public function initiate(
+        InitiateRefundRequest $request,
+        PaymentRefund $refund,
+        SettlementService $settlements,
+        PaymentLifecycleService $lifecycle
+    ): JsonResponse {
+        $idempotencyKey = trim((string) $request->header('Idempotency-Key'));
+        abort_if($idempotencyKey === '' || strlen($idempotencyKey) > 150, 400, 'A valid Idempotency-Key header is required.');
+
+        $settlements->recordRefundAllocations(
+            $refund,
+            $request->validated('allocations'),
+            (int) $request->user()->id
+        );
+        $result = $lifecycle->initiateRefund((int) $refund->id, $idempotencyKey);
+
+        return response()->json([
+            'message' => 'Refund initiation submitted; final status awaits a verified provider event.',
+            'data' => $result['refund']->load('orderAllocations'),
+            'idempotent_replay' => $result['replayed'],
+        ], $result['replayed'] ? 200 : 202);
+    }
 
     /**
      * Display all refund requests.
@@ -56,124 +77,6 @@ class RefundController extends Controller
         ]);
 
         return response()->json([
-            'data' => $refund,
-        ]);
-    }
-
-    /**
-     * Mark refund as processing.
-     */
-    public function processing(
-        Request $request,
-        PaymentRefund $refund
-    ): JsonResponse {
-        $validated = $request->validate([
-            'provider_refund_id' => [
-                'nullable',
-                'string',
-                'max:255',
-            ],
-            'response_payload' => [
-                'nullable',
-                'array',
-            ],
-        ]);
-
-        $refund = $this->refundService->processProcessingRefund(
-            $refund,
-            $validated['provider_refund_id'] ?? null,
-            $validated['response_payload'] ?? []
-        );
-
-        return response()->json([
-            'message' => 'Refund marked as processing successfully.',
-            'data' => $refund,
-        ]);
-    }
-
-    /**
-     * Mark refund as successful.
-     */
-    public function success(
-        Request $request,
-        PaymentRefund $refund
-    ): JsonResponse {
-        $validated = $request->validate([
-            'provider_refund_id' => [
-                'nullable',
-                'string',
-                'max:255',
-            ],
-            'response_payload' => [
-                'nullable',
-                'array',
-            ],
-        ]);
-
-        $refund = $this->refundService->processSuccessfulRefund(
-            $refund,
-            $validated['provider_refund_id'] ?? null,
-            $validated['response_payload'] ?? []
-        );
-
-        return response()->json([
-            'message' => 'Refund processed successfully.',
-            'data' => $refund,
-        ]);
-    }
-
-    /**
-     * Mark refund as failed.
-     */
-    public function failed(
-        Request $request,
-        PaymentRefund $refund
-    ): JsonResponse {
-        $validated = $request->validate([
-            'provider_refund_id' => [
-                'nullable',
-                'string',
-                'max:255',
-            ],
-            'response_payload' => [
-                'nullable',
-                'array',
-            ],
-        ]);
-
-        $refund = $this->refundService->processFailedRefund(
-            $refund,
-            $validated['provider_refund_id'] ?? null,
-            $validated['response_payload'] ?? []
-        );
-
-        return response()->json([
-            'message' => 'Refund marked as failed.',
-            'data' => $refund,
-        ]);
-    }
-
-    /**
-     * Cancel a refund request.
-     */
-    public function cancel(
-        Request $request,
-        PaymentRefund $refund
-    ): JsonResponse {
-        $validated = $request->validate([
-            'response_payload' => [
-                'nullable',
-                'array',
-            ],
-        ]);
-
-        $refund = $this->refundService->processCancelledRefund(
-            $refund,
-            $validated['response_payload'] ?? []
-        );
-
-        return response()->json([
-            'message' => 'Refund cancelled successfully.',
             'data' => $refund,
         ]);
     }

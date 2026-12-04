@@ -2,9 +2,9 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
-use App\Models\Role;
 use App\Models\Permission;
+use App\Models\Role;
+use Illuminate\Database\Seeder;
 
 class RolePermissionSeeder extends Seeder
 {
@@ -34,6 +34,12 @@ class RolePermissionSeeder extends Seeder
             'brands.manage',
             'orders.view',
             'orders.manage',
+            'pricing.view',
+            'pricing.manage',
+            'vouchers.view',
+            'vouchers.manage',
+            'shipping.view',
+            'shipping.manage',
             'sellers.view',
             'sellers.approve',
             'sellers.reject',
@@ -43,6 +49,18 @@ class RolePermissionSeeder extends Seeder
             'stores.reject',
             'payments.view',
             'payments.manage',
+            'settlements.view',
+            'settlements.manage',
+            'ledger.adjust',
+            'payouts.view',
+            'payouts.manage',
+            'returns.view',
+            'returns.manage',
+            'returns.review',
+            'returns.policy.manage',
+            'disputes.view',
+            'disputes.manage',
+            'disputes.resolve',
             'inventory.view',
             'inventory.manage',
             'inventory.dashboard.global.view',
@@ -87,6 +105,14 @@ class RolePermissionSeeder extends Seeder
             'inventory.view',
             'inventory.manage',
             'inventory.dashboard.store.view',
+            'vouchers.view',
+            'vouchers.manage',
+            'settlements.view',
+            'payouts.request',
+            'returns.view',
+            'returns.review',
+            'disputes.view',
+            'disputes.manage',
         ];
 
         $vendor->permissions()->sync(

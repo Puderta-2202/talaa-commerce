@@ -2,15 +2,20 @@
 
 namespace App\Models;
 
+use App\Enums\PaymentRefundStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use App\Enums\PaymentRefundStatus;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PaymentRefund extends Model
 {
     protected $fillable = [
         'payment_id',
         'payment_transaction_id',
+        'idempotency_key',
+        'request_hash',
+        'provider_idempotency_key',
+        'provider_request_hash',
         'refund_number',
         'provider_refund_id',
         'amount',
@@ -46,5 +51,15 @@ class PaymentRefund extends Model
         return $this->belongsTo(
             PaymentTransaction::class
         );
+    }
+
+    public function orderAllocations(): HasMany
+    {
+        return $this->hasMany(PaymentRefundOrderAllocation::class);
+    }
+
+    public function customerReturns(): HasMany
+    {
+        return $this->hasMany(CustomerReturn::class);
     }
 }

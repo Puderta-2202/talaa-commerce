@@ -3,10 +3,10 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Product extends Model
 {
@@ -70,6 +70,7 @@ class Product extends Model
         return $this->hasMany(ProductImage::class)
             ->orderBy('sort_order');
     }
+
     public function primaryImage(): HasOne
     {
         return $this->hasOne(ProductImage::class)
@@ -92,13 +93,20 @@ class Product extends Model
         return $this->hasMany(ProductSpecification::class)
             ->orderBy('sort_order');
     }
+
     public function inventories(): HasMany
     {
         return $this->hasMany(Inventory::class);
     }
+
     public function orderItems(): HasMany
     {
         return $this->hasMany(OrderItem::class);
+    }
+
+    public function cartItems(): HasMany
+    {
+        return $this->hasMany(CartItem::class);
     }
 
     /*

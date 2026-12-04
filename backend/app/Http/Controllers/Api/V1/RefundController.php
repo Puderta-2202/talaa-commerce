@@ -58,11 +58,14 @@ class RefundController extends Controller
         abort_unless($belongsToUser, 404);
 
         $validated = $request->validated();
+        $idempotencyKey = trim((string) $request->header('Idempotency-Key'));
+        abort_if($idempotencyKey === '' || strlen($idempotencyKey) > 150, 400, 'A valid Idempotency-Key header is required.');
 
         $refund = $this->refundService->createRefund(
             $payment,
             $validated['amount'],
-            $validated['reason'] ?? null
+            $validated['reason'] ?? null,
+            $idempotencyKey
         );
 
         return response()->json([

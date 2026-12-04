@@ -2,9 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\PaymentTransactionStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use App\Enums\PaymentTransactionStatus;
 
 class PaymentTransaction extends Model
 {
@@ -13,6 +13,7 @@ class PaymentTransaction extends Model
         'transaction_number',
         'provider_transaction_id',
         'idempotency_key',
+        'request_hash',
         'type',
         'status',
         'amount',

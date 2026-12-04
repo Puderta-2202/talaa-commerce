@@ -60,4 +60,19 @@ class Store extends Model
     {
         return $this->hasMany(Order::class);
     }
+
+    public function settlementHolds(): HasMany
+    {
+        return $this->hasMany(SettlementHold::class);
+    }
+
+    public function sellerLedgerEntries(): HasMany
+    {
+        return $this->hasMany(SellerLedgerEntry::class);
+    }
+
+    public function sellerPayouts(): HasMany
+    {
+        return $this->hasMany(SellerPayout::class);
+    }
 }

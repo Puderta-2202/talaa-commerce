@@ -2,11 +2,12 @@
 
 namespace App\Models;
 
+use App\Enums\OrderPaymentStatus;
+use App\Enums\OrderStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Enums\OrderPaymentStatus;
-use App\Enums\OrderStatus;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Order extends Model
 {
@@ -32,6 +33,9 @@ class Order extends Model
         'notes',
         'payment_status',
         'payment_method',
+        'pricing_status',
+        'pricing_snapshot',
+        'seller_settlement_amount',
     ];
 
     protected function casts(): array
@@ -51,6 +55,8 @@ class Order extends Model
             'cancelled_at' => 'datetime',
             'payment_status' => OrderPaymentStatus::class,
             'payment_method' => 'string',
+            'pricing_snapshot' => 'array',
+            'seller_settlement_amount' => 'decimal:2',
         ];
     }
 
@@ -74,8 +80,39 @@ class Order extends Model
     {
         return $this->hasMany(OrderItem::class);
     }
+
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    public function profitCosts(): HasOne
+    {
+        return $this->hasOne(VendorOrderProfitCost::class);
+    }
+
+    public function shipment(): HasOne
+    {
+        return $this->hasOne(Shipment::class);
+    }
+
+    public function sellerLedgerEntries(): HasMany
+    {
+        return $this->hasMany(SellerLedgerEntry::class);
+    }
+
+    public function returns(): HasMany
+    {
+        return $this->hasMany(CustomerReturn::class);
+    }
+
+    public function disputes(): HasMany
+    {
+        return $this->hasMany(Dispute::class);
+    }
+
+    public function settlementHolds(): HasMany
+    {
+        return $this->hasMany(SettlementHold::class);
     }
 }

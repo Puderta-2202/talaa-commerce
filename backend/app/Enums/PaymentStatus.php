@@ -5,9 +5,11 @@ namespace App\Enums;
 enum PaymentStatus: string
 {
     case PENDING = 'pending';
+    case PROCESSING = 'processing';
     case PAID = 'paid';
     case FAILED = 'failed';
     case EXPIRED = 'expired';
+    case CANCELLED = 'cancelled';
     case PARTIALLY_REFUNDED = 'partially_refunded';
     case REFUNDED = 'refunded';
 
@@ -15,9 +17,11 @@ enum PaymentStatus: string
     {
         return match ($this) {
             self::PENDING => 'Menunggu Pembayaran',
+            self::PROCESSING => 'Sedang Diproses',
             self::PAID => 'Berhasil Dibayar',
             self::FAILED => 'Gagal',
             self::EXPIRED => 'Kedaluwarsa',
+            self::CANCELLED => 'Dibatalkan',
             self::PARTIALLY_REFUNDED => 'Dikembalikan Sebagian',
             self::REFUNDED => 'Dikembalikan Penuh',
         };

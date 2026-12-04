@@ -2,10 +2,11 @@
 
 namespace App\Models;
 
+use App\Enums\OrderPaymentStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Enums\OrderPaymentStatus;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class OrderGroup extends Model
 {
@@ -25,6 +26,11 @@ class OrderGroup extends Model
         'billing_address',
         'shipping_address',
         'notes',
+        'idempotency_key',
+        'request_hash',
+        'pricing_status',
+        'pricing_snapshot',
+        'seller_settlement_amount',
     ];
 
     protected function casts(): array
@@ -39,6 +45,8 @@ class OrderGroup extends Model
             'billing_address' => 'array',
             'shipping_address' => 'array',
             'paid_at' => 'datetime',
+            'pricing_snapshot' => 'array',
+            'seller_settlement_amount' => 'decimal:2',
         ];
     }
 
@@ -57,8 +65,14 @@ class OrderGroup extends Model
     {
         return $this->hasMany(Order::class);
     }
+
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    public function voucherRedemption(): HasOne
+    {
+        return $this->hasOne(VoucherRedemption::class);
     }
 }

@@ -7,6 +7,7 @@ enum PaymentRefundStatus: string
     case PENDING = 'pending';
     case PROCESSING = 'processing';
     case SUCCESS = 'success';
+    case REVERSED = 'reversed';
     case FAILED = 'failed';
     case CANCELLED = 'cancelled';
 
@@ -16,6 +17,7 @@ enum PaymentRefundStatus: string
             self::PENDING => 'Menunggu Proses',
             self::PROCESSING => 'Sedang Diproses',
             self::SUCCESS => 'Berhasil',
+            self::REVERSED => 'Dibatalkan oleh penyedia pembayaran',
             self::FAILED => 'Gagal',
             self::CANCELLED => 'Dibatalkan',
         };
@@ -30,6 +32,7 @@ enum PaymentRefundStatus: string
     {
         return in_array($this, [
             self::SUCCESS,
+            self::REVERSED,
             self::FAILED,
             self::CANCELLED,
         ], true);

@@ -2,8 +2,8 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
 use App\Models\Permission;
+use Illuminate\Database\Seeder;
 
 class PermissionSeeder extends Seeder
 {
@@ -41,6 +41,18 @@ class PermissionSeeder extends Seeder
             ['name' => 'orders.view', 'display_name' => 'View Orders', 'module' => 'Orders'],
             ['name' => 'orders.manage', 'display_name' => 'Manage Orders', 'module' => 'Orders'],
 
+            // Pricing
+            ['name' => 'pricing.view', 'display_name' => 'View Pricing Policies', 'module' => 'Pricing'],
+            ['name' => 'pricing.manage', 'display_name' => 'Manage Pricing Policies', 'module' => 'Pricing'],
+
+            // Vouchers
+            ['name' => 'vouchers.view', 'display_name' => 'View Vouchers and Redemptions', 'module' => 'Vouchers'],
+            ['name' => 'vouchers.manage', 'display_name' => 'Manage Vouchers', 'module' => 'Vouchers'],
+
+            // Shipping
+            ['name' => 'shipping.view', 'display_name' => 'View Shipping Configuration', 'module' => 'Shipping'],
+            ['name' => 'shipping.manage', 'display_name' => 'Manage Shipping Configuration', 'module' => 'Shipping'],
+
             // Sellers
             ['name' => 'sellers.view', 'display_name' => 'View Seller Applications', 'module' => 'Sellers'],
             ['name' => 'sellers.approve', 'display_name' => 'Approve Sellers', 'module' => 'Sellers'],
@@ -56,13 +68,30 @@ class PermissionSeeder extends Seeder
             ['name' => 'payments.view', 'display_name' => 'View Payments', 'module' => 'Payments'],
             ['name' => 'payments.manage', 'display_name' => 'Manage Payments', 'module' => 'Payments'],
 
+            // Seller settlements and payouts
+            ['name' => 'settlements.view', 'display_name' => 'View Seller Settlements and Ledger', 'module' => 'Settlements'],
+            ['name' => 'settlements.manage', 'display_name' => 'Manage Settlement Policy', 'module' => 'Settlements'],
+            ['name' => 'ledger.adjust', 'display_name' => 'Create Seller Ledger Adjustments', 'module' => 'Settlements'],
+            ['name' => 'payouts.view', 'display_name' => 'View Seller Payouts', 'module' => 'Payouts'],
+            ['name' => 'payouts.manage', 'display_name' => 'Manage Seller Payouts', 'module' => 'Payouts'],
+            ['name' => 'payouts.request', 'display_name' => 'Request Store Payouts', 'module' => 'Payouts'],
+
+            // Returns and disputes
+            ['name' => 'returns.view', 'display_name' => 'View Returns', 'module' => 'Returns'],
+            ['name' => 'returns.manage', 'display_name' => 'Manage Returns and Refund Decisions', 'module' => 'Returns'],
+            ['name' => 'returns.review', 'display_name' => 'Review Store Returns', 'module' => 'Returns'],
+            ['name' => 'returns.policy.manage', 'display_name' => 'Manage Return Policies', 'module' => 'Returns'],
+            ['name' => 'disputes.view', 'display_name' => 'View Disputes', 'module' => 'Disputes'],
+            ['name' => 'disputes.manage', 'display_name' => 'Manage Dispute Responses and Assignment', 'module' => 'Disputes'],
+            ['name' => 'disputes.resolve', 'display_name' => 'Resolve Disputes', 'module' => 'Disputes'],
+
             // Inventory
-            [ 'name' => 'inventory.view', 'display_name' => 'View Inventory', 'module' => 'Inventory'],
-            [ 'name' => 'inventory.manage', 'display_name' => 'Manage Inventory', 'module' => 'Inventory'],
+            ['name' => 'inventory.view', 'display_name' => 'View Inventory', 'module' => 'Inventory'],
+            ['name' => 'inventory.manage', 'display_name' => 'Manage Inventory', 'module' => 'Inventory'],
 
             // Inventory Dashboard
-            [ 'name' => 'inventory.dashboard.global.view', 'display_name' => 'View Global Inventory Dashboard', 'module' => 'Inventory Dashboard',],
-            [ 'name' => 'inventory.dashboard.store.view', 'display_name' => 'View Store Inventory Dashboard', 'module' => 'Inventory Dashboard',],
+            ['name' => 'inventory.dashboard.global.view', 'display_name' => 'View Global Inventory Dashboard', 'module' => 'Inventory Dashboard'],
+            ['name' => 'inventory.dashboard.store.view', 'display_name' => 'View Store Inventory Dashboard', 'module' => 'Inventory Dashboard'],
 
             // Settings
             ['name' => 'settings.view', 'display_name' => 'View Settings', 'module' => 'Settings'],

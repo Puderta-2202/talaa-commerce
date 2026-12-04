@@ -3,19 +3,28 @@
 namespace App\Modules\Payment\Services;
 
 use App\Enums\OrderPaymentStatus;
+use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentTransactionStatus;
+use App\Models\InventoryMovement;
 use App\Models\Order;
 use App\Models\OrderGroup;
 use App\Models\Payment;
 use App\Models\PaymentMethod;
 use App\Models\PaymentTransaction;
+use App\Models\Store;
+use App\Modules\Inventory\Services\InventoryService;
+use App\Modules\Settlement\Services\SettlementService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class PaymentService
 {
+    public function __construct(
+        private readonly SettlementService $settlements
+    ) {}
+
     /*
     |--------------------------------------------------------------------------
     | Number Generators
@@ -25,8 +34,8 @@ class PaymentService
     private function generatePaymentNumber(): string
     {
         do {
-            $number = 'PAY-' . now()->format('YmdHis')
-                . '-' . Str::upper(Str::random(8));
+            $number = 'PAY-'.now()->format('YmdHis')
+                .'-'.Str::upper(Str::random(8));
         } while (Payment::where('payment_number', $number)->exists());
 
         return $number;
@@ -35,8 +44,8 @@ class PaymentService
     private function generateTransactionNumber(): string
     {
         do {
-            $number = 'TRX-' . now()->format('YmdHis')
-                . '-' . Str::upper(Str::random(8));
+            $number = 'TRX-'.now()->format('YmdHis')
+                .'-'.Str::upper(Str::random(8));
         } while (
             PaymentTransaction::where('transaction_number', $number)->exists()
         );
@@ -109,6 +118,12 @@ class PaymentService
             $orderGroup = OrderGroup::query()
                 ->lockForUpdate()
                 ->findOrFail($orderGroup->id);
+
+            if ($orderGroup->pricing_status !== 'finalized') {
+                throw ValidationException::withMessages([
+                    'order_group' => 'Payment cannot be created until order pricing is finalized.',
+                ]);
+            }
 
             $paymentMethod = $this->getActivePaymentMethod($paymentMethod);
 
@@ -196,7 +211,9 @@ class PaymentService
     public function createPendingTransaction(
         Payment $payment,
         array $requestPayload = [],
-        int $expiryMinutes = 60
+        int $expiryMinutes = 60,
+        ?string $idempotencyKey = null,
+        ?string $requestHash = null
     ): PaymentTransaction {
         if ($expiryMinutes <= 0) {
             throw ValidationException::withMessages([
@@ -207,7 +224,9 @@ class PaymentService
         return DB::transaction(function () use (
             $payment,
             $requestPayload,
-            $expiryMinutes
+            $expiryMinutes,
+            $idempotencyKey,
+            $requestHash
         ) {
             $payment = Payment::query()
                 ->lockForUpdate()
@@ -227,6 +246,7 @@ class PaymentService
 
             if (! in_array($payment->status, [
                 PaymentStatus::PENDING,
+                PaymentStatus::PROCESSING,
                 PaymentStatus::FAILED,
                 PaymentStatus::EXPIRED,
             ], true)) {
@@ -236,10 +256,10 @@ class PaymentService
             }
 
             $hasPendingTransaction = $payment->transactions()
-                ->where(
-                    'status',
-                    PaymentTransactionStatus::PENDING->value
-                )
+                ->whereIn('status', [
+                    PaymentTransactionStatus::PENDING->value,
+                    PaymentTransactionStatus::PROCESSING->value,
+                ])
                 ->exists();
 
             if ($hasPendingTransaction) {
@@ -274,7 +294,8 @@ class PaymentService
             return PaymentTransaction::create([
                 'payment_id' => $payment->id,
                 'transaction_number' => $this->generateTransactionNumber(),
-                'idempotency_key' => (string) Str::uuid(),
+                'idempotency_key' => $idempotencyKey ?? (string) Str::uuid(),
+                'request_hash' => $requestHash,
                 'type' => 'payment',
                 'status' => PaymentTransactionStatus::PENDING,
                 'amount' => $payment->amount,
@@ -296,6 +317,16 @@ class PaymentService
             $order = Order::query()
                 ->lockForUpdate()
                 ->findOrFail($order->id);
+
+            $orderGroup = OrderGroup::query()
+                ->lockForUpdate()
+                ->findOrFail($order->order_group_id);
+
+            if ($orderGroup->pricing_status !== 'finalized') {
+                throw ValidationException::withMessages([
+                    'order' => 'COD payment cannot be created until order pricing is finalized.',
+                ]);
+            }
 
             $paymentMethod = $this->getActivePaymentMethod($paymentMethod);
 
@@ -395,9 +426,15 @@ class PaymentService
                 ]);
             }
 
+            $orderMetadata = Order::query()
+                ->whereKey($payment->order_id)
+                ->firstOrFail(['id', 'store_id']);
+            Store::query()
+                ->lockForUpdate()
+                ->findOrFail($orderMetadata->store_id);
             $order = Order::query()
                 ->lockForUpdate()
-                ->findOrFail($payment->order_id);
+                ->findOrFail($orderMetadata->id);
 
             if ($order->status !== 'delivered') {
                 throw ValidationException::withMessages([
@@ -432,13 +469,16 @@ class PaymentService
                 ->lockForUpdate()
                 ->findOrFail($order->order_group_id);
 
-            $allOrdersPaid = $orderGroup->orders()
-                ->where(
-                    'payment_status',
-                    '!=',
-                    OrderPaymentStatus::PAID->value
-                )
-                ->doesntExist();
+            $activeOrders = $orderGroup->orders()
+                ->where('status', '!=', OrderStatus::CANCELLED->value);
+            $allOrdersPaid = $activeOrders->exists()
+                && ! $activeOrders
+                    ->where(
+                        'payment_status',
+                        '!=',
+                        OrderPaymentStatus::PAID->value
+                    )
+                    ->exists();
 
             if ($allOrdersPaid) {
                 $orderGroup->update([
@@ -446,6 +486,8 @@ class PaymentService
                     'paid_at' => now(),
                 ]);
             }
+
+            $this->settlements->recordPaidOrderEarnings($order);
 
             // return $payment->fresh([
             //     'paymentMethod',
@@ -477,6 +519,10 @@ class PaymentService
             $providerTransactionId,
             $responsePayload
         ) {
+            $orderGroupId = Payment::query()->whereKey($payment->id)->value('order_group_id');
+            if ($orderGroupId !== null) {
+                OrderGroup::query()->lockForUpdate()->findOrFail($orderGroupId);
+            }
             $payment = Payment::query()
                 ->lockForUpdate()
                 ->findOrFail($payment->id);
@@ -518,7 +564,7 @@ class PaymentService
 
             if (! in_array($payment->status, [
                 PaymentStatus::PENDING,
-                PaymentStatus::EXPIRED,
+                PaymentStatus::PROCESSING,
             ], true)) {
                 throw ValidationException::withMessages([
                     'payment' => 'Status pembayaran tidak memungkinkan penyelesaian transaksi.',
@@ -527,7 +573,7 @@ class PaymentService
 
             if (! in_array($transaction->status, [
                 PaymentTransactionStatus::PENDING,
-                PaymentTransactionStatus::EXPIRED,
+                PaymentTransactionStatus::PROCESSING,
             ], true)) {
                 throw ValidationException::withMessages([
                     'transaction' => 'Status transaksi tidak memungkinkan penyelesaian.',
@@ -546,6 +592,12 @@ class PaymentService
             $orderGroup = OrderGroup::query()
                 ->lockForUpdate()
                 ->findOrFail($payment->order_group_id);
+            $storeIds = $orderGroup->orders()->distinct()->orderBy('store_id')->pluck('store_id');
+            Store::query()
+                ->whereIn('id', $storeIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get(['id']);
 
             $transaction->update([
                 'provider_transaction_id' => $providerTransactionId,
@@ -557,10 +609,10 @@ class PaymentService
             // Cancel other pending attempts to prevent duplicate collection.
             $payment->transactions()
                 ->where('id', '!=', $transaction->id)
-                ->where(
-                    'status',
-                    PaymentTransactionStatus::PENDING->value
-                )
+                ->whereIn('status', [
+                    PaymentTransactionStatus::PENDING->value,
+                    PaymentTransactionStatus::PROCESSING->value,
+                ])
                 ->update([
                     'status' => PaymentTransactionStatus::CANCELLED->value,
                     'processed_at' => now(),
@@ -581,6 +633,9 @@ class PaymentService
             $orderGroup->orders()->update([
                 'payment_status' => OrderPaymentStatus::PAID->value,
             ]);
+            foreach ($orderGroup->orders()->get() as $order) {
+                $this->settlements->recordPaidOrderEarnings($order);
+            }
 
             return $payment->fresh([
                 'orderGroup',
@@ -606,6 +661,10 @@ class PaymentService
             $transaction,
             $responsePayload
         ) {
+            $orderGroupId = Payment::query()->whereKey($payment->id)->value('order_group_id');
+            if ($orderGroupId !== null) {
+                OrderGroup::query()->lockForUpdate()->findOrFail($orderGroupId);
+            }
             $payment = Payment::query()
                 ->lockForUpdate()
                 ->findOrFail($payment->id);
@@ -622,13 +681,24 @@ class PaymentService
 
             $this->ensureOnlinePayment($payment);
 
-            if ($payment->status !== PaymentStatus::PENDING) {
+            if ($payment->status === PaymentStatus::FAILED
+                && $transaction->status === PaymentTransactionStatus::FAILED) {
+                return $payment->fresh(['orderGroup', 'paymentMethod', 'transactions']);
+            }
+
+            if (! in_array($payment->status, [
+                PaymentStatus::PENDING,
+                PaymentStatus::PROCESSING,
+            ], true)) {
                 throw ValidationException::withMessages([
                     'payment' => 'Pembayaran tidak lagi berstatus pending.',
                 ]);
             }
 
-            if ($transaction->status !== PaymentTransactionStatus::PENDING) {
+            if (! in_array($transaction->status, [
+                PaymentTransactionStatus::PENDING,
+                PaymentTransactionStatus::PROCESSING,
+            ], true)) {
                 throw ValidationException::withMessages([
                     'transaction' => 'Transaksi tidak lagi berstatus pending.',
                 ]);
@@ -641,10 +711,10 @@ class PaymentService
             ]);
 
             $hasPendingTransaction = $payment->transactions()
-                ->where(
-                    'status',
-                    PaymentTransactionStatus::PENDING->value
-                )
+                ->whereIn('status', [
+                    PaymentTransactionStatus::PENDING->value,
+                    PaymentTransactionStatus::PROCESSING->value,
+                ])
                 ->exists();
 
             if (! $hasPendingTransaction) {
@@ -677,6 +747,10 @@ class PaymentService
         PaymentTransaction $transaction
     ): Payment {
         return DB::transaction(function () use ($payment, $transaction) {
+            $orderGroupId = Payment::query()->whereKey($payment->id)->value('order_group_id');
+            if ($orderGroupId !== null) {
+                OrderGroup::query()->lockForUpdate()->findOrFail($orderGroupId);
+            }
             $payment = Payment::query()
                 ->lockForUpdate()
                 ->findOrFail($payment->id);
@@ -693,13 +767,24 @@ class PaymentService
 
             $this->ensureOnlinePayment($payment);
 
-            if ($payment->status !== PaymentStatus::PENDING) {
+            if ($payment->status === PaymentStatus::EXPIRED
+                && $transaction->status === PaymentTransactionStatus::EXPIRED) {
+                return $payment->fresh(['orderGroup', 'paymentMethod', 'transactions']);
+            }
+
+            if (! in_array($payment->status, [
+                PaymentStatus::PENDING,
+                PaymentStatus::PROCESSING,
+            ], true)) {
                 throw ValidationException::withMessages([
                     'payment' => 'Pembayaran tidak lagi berstatus pending.',
                 ]);
             }
 
-            if ($transaction->status !== PaymentTransactionStatus::PENDING) {
+            if (! in_array($transaction->status, [
+                PaymentTransactionStatus::PENDING,
+                PaymentTransactionStatus::PROCESSING,
+            ], true)) {
                 throw ValidationException::withMessages([
                     'transaction' => 'Transaksi tidak lagi berstatus pending.',
                 ]);
@@ -720,10 +805,10 @@ class PaymentService
             ]);
 
             $hasPendingTransaction = $payment->transactions()
-                ->where(
-                    'status',
-                    PaymentTransactionStatus::PENDING->value
-                )
+                ->whereIn('status', [
+                    PaymentTransactionStatus::PENDING->value,
+                    PaymentTransactionStatus::PROCESSING->value,
+                ])
                 ->exists();
 
             if (! $hasPendingTransaction) {
@@ -735,6 +820,7 @@ class PaymentService
                     $payment,
                     OrderPaymentStatus::EXPIRED
                 );
+                $this->cancelExpiredOrderGroup($payment);
             }
 
             return $payment->fresh([
@@ -742,6 +828,63 @@ class PaymentService
                 'paymentMethod',
                 'transactions',
             ]);
+        });
+    }
+
+    public function processCancelledPayment(
+        Payment $payment,
+        PaymentTransaction $transaction
+    ): Payment {
+        return DB::transaction(function () use ($payment, $transaction): Payment {
+            $orderGroupId = Payment::query()->whereKey($payment->id)->value('order_group_id');
+            if ($orderGroupId !== null) {
+                OrderGroup::query()->lockForUpdate()->findOrFail($orderGroupId);
+            }
+            $payment = Payment::query()->lockForUpdate()->findOrFail($payment->id);
+            $transaction = PaymentTransaction::query()->lockForUpdate()->findOrFail($transaction->id);
+
+            if ($transaction->payment_id !== $payment->id) {
+                throw ValidationException::withMessages([
+                    'transaction' => 'Transaction does not belong to this payment.',
+                ]);
+            }
+
+            if ($payment->status === PaymentStatus::CANCELLED
+                && $transaction->status === PaymentTransactionStatus::CANCELLED) {
+                return $payment->fresh(['orderGroup', 'transactions']);
+            }
+
+            if (! in_array($payment->status, [
+                PaymentStatus::PENDING,
+                PaymentStatus::PROCESSING,
+            ], true) || ! in_array($transaction->status, [
+                PaymentTransactionStatus::PENDING,
+                PaymentTransactionStatus::PROCESSING,
+            ], true)) {
+                throw ValidationException::withMessages([
+                    'payment' => 'Payment cannot transition to cancelled from its current state.',
+                ]);
+            }
+
+            $transaction->update([
+                'status' => PaymentTransactionStatus::CANCELLED,
+                'processed_at' => now(),
+            ]);
+            $payment->transactions()
+                ->where('id', '!=', $transaction->id)
+                ->whereIn('status', [
+                    PaymentTransactionStatus::PENDING->value,
+                    PaymentTransactionStatus::PROCESSING->value,
+                ])
+                ->update([
+                    'status' => PaymentTransactionStatus::CANCELLED->value,
+                    'processed_at' => now(),
+                ]);
+            $payment->update(['status' => PaymentStatus::CANCELLED]);
+            $this->syncOrderGroupPaymentStatus($payment, OrderPaymentStatus::CANCELLED);
+            $this->cancelExpiredOrderGroup($payment);
+
+            return $payment->fresh(['orderGroup', 'transactions']);
         });
     }
 
@@ -774,6 +917,56 @@ class PaymentService
                     'payment_status' => $status->value,
                 ]);
         }
+    }
+
+    private function cancelExpiredOrderGroup(Payment $payment): void
+    {
+        if ($payment->order_group_id === null) {
+            return;
+        }
+
+        $group = OrderGroup::query()
+            ->lockForUpdate()
+            ->findOrFail($payment->order_group_id);
+        $orders = $group->orders()->orderBy('id')->lockForUpdate()->get();
+
+        foreach ($orders as $order) {
+            if ($order->status !== OrderStatus::CANCELLED) {
+                $order->update(['status' => OrderStatus::CANCELLED]);
+            }
+
+            $reservations = InventoryMovement::query()
+                ->where('reference_type', 'order')
+                ->where('reference_id', $order->id)
+                ->where('type', 'reservation')
+                ->orderBy('inventory_id')
+                ->get()
+                ->groupBy('inventory_id');
+
+            foreach ($reservations as $inventoryId => $movements) {
+                $reserved = (int) $movements->sum('quantity');
+                $released = (int) InventoryMovement::query()
+                    ->where('reference_type', 'order')
+                    ->where('reference_id', $order->id)
+                    ->where('inventory_id', $inventoryId)
+                    ->where('type', 'release')
+                    ->sum('quantity');
+                $remaining = $reserved - $released;
+
+                if ($remaining > 0) {
+                    app(InventoryService::class)->releaseStock(
+                        (int) $inventoryId,
+                        $remaining,
+                        'Release reservation for expired payment '.$payment->payment_number,
+                        null,
+                        'order',
+                        (int) $order->id
+                    );
+                }
+            }
+        }
+
+        $group->update(['status' => OrderStatus::CANCELLED]);
     }
 
     /**

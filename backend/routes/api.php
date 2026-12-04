@@ -1,30 +1,54 @@
 <?php
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
-
-use App\Http\Controllers\Api\V1\SellerApplicationController;
-use App\Http\Controllers\Api\V1\Admin\SellerApplicationController as AdminSellerApplicationController;
-use App\Http\Controllers\Api\V1\AuthController;
-use App\Http\Controllers\Api\V1\StoreController;
-use App\Http\Controllers\Api\V1\Admin\StoreController as AdminStoreController;
-use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\BrandController;
+use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\CategorySpecificationController;
+use App\Http\Controllers\Api\V1\Admin\DisputeController as AdminDisputeController;
+use App\Http\Controllers\Api\V1\Admin\InventoryDashboardController as AdminInventoryDashboardController;
+use App\Http\Controllers\Api\V1\Admin\OrderController as AdminOrderController;
+use App\Http\Controllers\Api\V1\Admin\PaymentController as AdminPaymentController;
+use App\Http\Controllers\Api\V1\Admin\PaymentMethodController as AdminPaymentMethodController;
+use App\Http\Controllers\Api\V1\Admin\PricingPolicyController;
+use App\Http\Controllers\Api\V1\Admin\RefundController as AdminRefundController;
+use App\Http\Controllers\Api\V1\Admin\ReturnController as AdminReturnController;
+use App\Http\Controllers\Api\V1\Admin\SellerApplicationController as AdminSellerApplicationController;
+use App\Http\Controllers\Api\V1\Admin\SettlementController as AdminSettlementController;
+use App\Http\Controllers\Api\V1\Admin\ShippingConfigurationController;
+use App\Http\Controllers\Api\V1\Admin\StoreController as AdminStoreController;
+use App\Http\Controllers\Api\V1\Admin\VoucherController as AdminVoucherController;
+use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\Customer\AddressController as CustomerAddressController;
+use App\Http\Controllers\Api\V1\Customer\CartController as CustomerCartController;
+use App\Http\Controllers\Api\V1\Customer\CheckoutController as CustomerCheckoutController;
+use App\Http\Controllers\Api\V1\Customer\DisputeController as CustomerDisputeController;
+use App\Http\Controllers\Api\V1\Customer\OrderController as CustomerOrderController;
+use App\Http\Controllers\Api\V1\Customer\OrderCreationController as CustomerOrderCreationController;
+use App\Http\Controllers\Api\V1\Customer\ReturnController as CustomerReturnController;
+use App\Http\Controllers\Api\V1\Customer\ShipmentTrackingController;
+use App\Http\Controllers\Api\V1\EvidenceController;
+use App\Http\Controllers\Api\V1\InventoryController;
+use App\Http\Controllers\Api\V1\PaymentController;
+use App\Http\Controllers\Api\V1\PaymentMethodController;
+use App\Http\Controllers\Api\V1\PaymentWebhookController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ProductImageController;
 use App\Http\Controllers\Api\V1\ProductOptionController;
 use App\Http\Controllers\Api\V1\ProductOptionValueController;
-use App\Http\Controllers\Api\V1\ProductVariantController;
 use App\Http\Controllers\Api\V1\ProductSpecificationController;
-use App\Http\Controllers\Api\V1\InventoryController;
-use App\Http\Controllers\Api\V1\Admin\InventoryDashboardController as AdminInventoryDashboardController;
-use App\Http\Controllers\Api\V1\Vendor\InventoryDashboardController as VendorInventoryDashboardController;
-use App\Http\Controllers\Api\V1\Admin\RefundController as AdminRefundController;
-use App\Http\Controllers\Api\V1\PaymentMethodController;
-use App\Http\Controllers\Api\V1\Admin\PaymentMethodController as AdminPaymentMethodController;
-use App\Http\Controllers\Api\V1\PaymentController;
+use App\Http\Controllers\Api\V1\ProductVariantController;
 use App\Http\Controllers\Api\V1\RefundController;
+use App\Http\Controllers\Api\V1\SellerApplicationController;
+use App\Http\Controllers\Api\V1\StoreController;
+use App\Http\Controllers\Api\V1\Vendor\DisputeController as VendorDisputeController;
+use App\Http\Controllers\Api\V1\Vendor\InventoryDashboardController as VendorInventoryDashboardController;
+use App\Http\Controllers\Api\V1\Vendor\OrderController as VendorOrderController;
+use App\Http\Controllers\Api\V1\Vendor\ProfitAnalyticsController;
+use App\Http\Controllers\Api\V1\Vendor\ReturnController as VendorReturnController;
+use App\Http\Controllers\Api\V1\Vendor\SettlementController as VendorSettlementController;
+use App\Http\Controllers\Api\V1\Vendor\ShipmentController as VendorShipmentController;
+use App\Http\Controllers\Api\V1\Vendor\VoucherController as VendorVoucherController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
 
@@ -40,6 +64,9 @@ Route::prefix('v1')->group(function () {
             ],
         ]);
     });
+
+    Route::post('/webhooks/payments/{provider}', PaymentWebhookController::class)
+        ->middleware('throttle:120,1');
 
     // Authentication endpoints
     Route::post('/register', [AuthController::class, 'register'])
@@ -62,6 +89,244 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/me', [AuthController::class, 'me']);
 
+        // Customer addresses
+        Route::get('/addresses', [CustomerAddressController::class, 'index']);
+        Route::post('/addresses', [CustomerAddressController::class, 'store']);
+        Route::get('/addresses/{address}', [CustomerAddressController::class, 'show']);
+        Route::put('/addresses/{address}', [CustomerAddressController::class, 'update']);
+        Route::patch('/addresses/{address}', [CustomerAddressController::class, 'update']);
+        Route::delete('/addresses/{address}', [CustomerAddressController::class, 'destroy']);
+        Route::patch('/addresses/{address}/default', [CustomerAddressController::class, 'makeDefault']);
+
+        // Checkout preview
+        Route::post('/checkout/preview', [CustomerCheckoutController::class, 'preview']);
+        Route::post('/checkout/complete', [CustomerOrderCreationController::class, 'complete']);
+
+        // Customer cart
+        Route::get('/cart', [CustomerCartController::class, 'show']);
+        Route::post('/cart/items', [CustomerCartController::class, 'addItem']);
+        Route::patch('/cart/items/{cartItem}', [CustomerCartController::class, 'updateItem']);
+        Route::delete('/cart/items/{cartItem}', [CustomerCartController::class, 'removeItem']);
+        Route::delete('/cart', [CustomerCartController::class, 'clear']);
+
+        // Customer orders
+        Route::get('/orders', [CustomerOrderController::class, 'index']);
+        Route::get('/orders/{order}', [CustomerOrderController::class, 'show']);
+        Route::post('/orders/{order}/cancel', [CustomerOrderController::class, 'cancel']);
+        Route::get('/orders/{order}/shipment', [ShipmentTrackingController::class, 'show']);
+        Route::get('/returns', [CustomerReturnController::class, 'index']);
+        Route::post('/orders/{order}/returns', [CustomerReturnController::class, 'store']);
+        Route::get('/returns/{return}', [CustomerReturnController::class, 'show']);
+        Route::post('/returns/{return}/cancel', [CustomerReturnController::class, 'cancel']);
+        Route::post('/returns/{return}/shipment', [CustomerReturnController::class, 'shipment']);
+        Route::post('/returns/{return}/disputes', [CustomerReturnController::class, 'openDispute']);
+        Route::post('/orders/{order}/disputes', [CustomerReturnController::class, 'createOrderDispute']);
+        Route::get('/disputes', [CustomerDisputeController::class, 'index']);
+        Route::get('/disputes/{dispute}', [CustomerDisputeController::class, 'show']);
+        Route::get('/returns/evidence/{evidence}', [EvidenceController::class, 'returnEvidence']);
+        Route::get('/disputes/evidence/{evidence}', [EvidenceController::class, 'disputeEvidence']);
+
+        // Vendor orders
+        Route::get('/vendor/orders', [VendorOrderController::class, 'index']);
+        Route::get('/vendor/orders/{order}', [VendorOrderController::class, 'show']);
+        Route::patch('/vendor/orders/{order}/status', [VendorOrderController::class, 'updateStatus']);
+        Route::get('/vendor/shipments', [VendorShipmentController::class, 'index']);
+        Route::post('/vendor/orders/{order}/shipment', [VendorShipmentController::class, 'store']);
+        Route::patch('/vendor/shipments/{shipment}', [VendorShipmentController::class, 'update']);
+        Route::middleware('permission:returns.view')->group(function () {
+            Route::get('/vendor/returns', [VendorReturnController::class, 'index']);
+            Route::get('/vendor/returns/{return}', [VendorReturnController::class, 'show']);
+        });
+        Route::middleware('permission:returns.review')->group(function () {
+            Route::patch('/vendor/returns/{return}/review', [VendorReturnController::class, 'review']);
+            Route::patch('/vendor/returns/{return}/receive', [VendorReturnController::class, 'receive']);
+            Route::patch('/vendor/returns/{return}/inspection', [VendorReturnController::class, 'inspect']);
+        });
+        Route::middleware('permission:disputes.view')->group(function () {
+            Route::get('/vendor/disputes', [VendorDisputeController::class, 'index']);
+            Route::get('/vendor/disputes/{dispute}', [VendorDisputeController::class, 'show']);
+        });
+        Route::middleware('permission:disputes.manage')->group(function () {
+            Route::post('/vendor/orders/{order}/disputes', [VendorDisputeController::class, 'store']);
+            Route::post('/vendor/disputes/{dispute}/responses', [VendorDisputeController::class, 'respond']);
+        });
+        Route::middleware('permission:vouchers.view')->group(function () {
+            Route::get('/vendor/stores/{store}/vouchers', [VendorVoucherController::class, 'index']);
+            Route::get('/vendor/stores/{store}/vouchers/{voucher}', [VendorVoucherController::class, 'show']);
+            Route::get('/vendor/stores/{store}/vouchers/{voucher}/redemptions', [
+                VendorVoucherController::class,
+                'redemptions',
+            ]);
+        });
+        Route::middleware('permission:vouchers.manage')->group(function () {
+            Route::post('/vendor/stores/{store}/vouchers', [VendorVoucherController::class, 'store']);
+            Route::put('/vendor/stores/{store}/vouchers/{voucher}', [
+                VendorVoucherController::class,
+                'update',
+            ]);
+            Route::delete('/vendor/stores/{store}/vouchers/{voucher}', [
+                VendorVoucherController::class,
+                'destroy',
+            ]);
+        });
+        Route::get('/vendor/profit-analytics', [ProfitAnalyticsController::class, 'index']);
+        Route::get('/vendor/settlement-estimates', [ProfitAnalyticsController::class, 'settlements']);
+        Route::middleware('permission:settlements.view')->group(function () {
+            Route::get('/vendor/settlements', [VendorSettlementController::class, 'settlements']);
+            Route::get('/vendor/ledger', [VendorSettlementController::class, 'ledger']);
+            Route::get('/vendor/balance', [VendorSettlementController::class, 'balance']);
+            Route::get('/vendor/payouts', [VendorSettlementController::class, 'payouts']);
+            Route::get('/vendor/payouts/{payout}', [VendorSettlementController::class, 'showPayout']);
+        });
+        Route::middleware('permission:payouts.request')->group(function () {
+            Route::post('/vendor/payouts', [VendorSettlementController::class, 'requestPayout']);
+            Route::post('/vendor/payouts/{payout}/cancel', [VendorSettlementController::class, 'cancelPayout']);
+        });
+        Route::put('/vendor/orders/{order}/profit-costs', [
+            ProfitAnalyticsController::class,
+            'updateCosts',
+        ]);
+
+        // Admin order management is restricted by role and granular permission.
+        Route::prefix('admin')
+            ->middleware('admin.order.role')
+            ->group(function () {
+                Route::middleware('permission:orders.view')->group(function () {
+                    Route::get('/orders', [AdminOrderController::class, 'index']);
+                    Route::get('/orders/{order}', [AdminOrderController::class, 'show']);
+                    Route::get('/order-groups', [AdminOrderController::class, 'orderGroups']);
+                    Route::get('/order-groups/{orderGroup}', [AdminOrderController::class, 'showOrderGroup']);
+                });
+
+                Route::middleware('permission:pricing.view')->get(
+                    '/pricing-policies',
+                    [PricingPolicyController::class, 'index']
+                );
+                Route::middleware('permission:pricing.manage')->group(function () {
+                    Route::post('/pricing-policies', [PricingPolicyController::class, 'store']);
+                    Route::put('/pricing-policies/{pricingPolicy}', [
+                        PricingPolicyController::class,
+                        'update',
+                    ]);
+                    Route::delete('/pricing-policies/{pricingPolicy}', [
+                        PricingPolicyController::class,
+                        'destroy',
+                    ]);
+                });
+
+                Route::middleware('permission:vouchers.view')->group(function () {
+                    Route::get('/vouchers', [AdminVoucherController::class, 'index']);
+                    Route::get('/vouchers/{voucher}', [AdminVoucherController::class, 'show']);
+                    Route::get('/vouchers/{voucher}/redemptions', [AdminVoucherController::class, 'redemptions']);
+                    Route::get('/voucher-analytics', [AdminVoucherController::class, 'analytics']);
+                    Route::get('/voucher-settings', [AdminVoucherController::class, 'settings']);
+                });
+                Route::middleware('permission:vouchers.manage')->group(function () {
+                    Route::post('/vouchers', [AdminVoucherController::class, 'store']);
+                    Route::put('/vouchers/{voucher}', [AdminVoucherController::class, 'update']);
+                    Route::delete('/vouchers/{voucher}', [AdminVoucherController::class, 'destroy']);
+                    Route::put('/voucher-settings', [AdminVoucherController::class, 'updateSettings']);
+                });
+
+                Route::patch('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])
+                    ->middleware('permission:orders.manage');
+
+                Route::middleware('permission:returns.view')->group(function () {
+                    Route::get('/returns', [AdminReturnController::class, 'index']);
+                    Route::get('/returns/{return}', [AdminReturnController::class, 'show']);
+                    Route::get('/return-policy', [AdminReturnController::class, 'policy']);
+                    Route::get('/return-policy/overrides', [AdminReturnController::class, 'overrides']);
+                });
+                Route::middleware('permission:returns.manage')->group(function () {
+                    Route::patch('/returns/{return}/decision', [AdminReturnController::class, 'decision']);
+                });
+                Route::middleware('permission:returns.manage')
+                    ->post('/returns/{return}/refund', [AdminReturnController::class, 'startRefund'])
+                    ->middleware('permission:payments.manage');
+                Route::middleware('permission:returns.policy.manage')->group(function () {
+                    Route::patch('/return-policy', [AdminReturnController::class, 'updatePolicy']);
+                    Route::post('/return-policy/overrides', [AdminReturnController::class, 'storeOverride']);
+                    Route::delete('/return-policy/overrides/{override}', [AdminReturnController::class, 'deleteOverride']);
+                });
+                Route::middleware('permission:disputes.view')->group(function () {
+                    Route::get('/disputes', [AdminDisputeController::class, 'index']);
+                    Route::get('/disputes/{dispute}', [AdminDisputeController::class, 'show']);
+                });
+                Route::middleware('permission:disputes.manage')->group(function () {
+                    Route::patch('/disputes/{dispute}/assign', [AdminDisputeController::class, 'assign']);
+                    Route::post('/disputes/{dispute}/responses', [AdminDisputeController::class, 'respond']);
+                });
+                Route::middleware('permission:disputes.resolve')->group(function () {
+                    Route::patch('/disputes/{dispute}/resolve', [AdminDisputeController::class, 'resolve']);
+                    Route::patch('/disputes/{dispute}/close', [AdminDisputeController::class, 'close']);
+                });
+                Route::middleware('permission:disputes.resolve')
+                    ->post('/disputes/{dispute}/refund', [AdminDisputeController::class, 'startRefund'])
+                    ->middleware('permission:payments.manage');
+
+                Route::middleware('permission:shipping.view')->group(function () {
+                    Route::get('/shipping-methods', [ShippingConfigurationController::class, 'methods']);
+                    Route::get('/shipping-zones', [ShippingConfigurationController::class, 'zones']);
+                    Route::get('/shipping-rates', [ShippingConfigurationController::class, 'rates']);
+                    Route::get('/shipments', [ShippingConfigurationController::class, 'shipments']);
+                });
+                Route::middleware('permission:shipping.manage')->group(function () {
+                    Route::post('/shipping-methods', [ShippingConfigurationController::class, 'storeMethod']);
+                    Route::put('/shipping-methods/{shippingMethod}', [
+                        ShippingConfigurationController::class,
+                        'updateMethod',
+                    ]);
+                    Route::delete('/shipping-methods/{shippingMethod}', [
+                        ShippingConfigurationController::class,
+                        'deleteMethod',
+                    ]);
+                    Route::post('/shipping-zones', [ShippingConfigurationController::class, 'storeZone']);
+                    Route::put('/shipping-zones/{shippingZone}', [
+                        ShippingConfigurationController::class,
+                        'updateZone',
+                    ]);
+                    Route::delete('/shipping-zones/{shippingZone}', [
+                        ShippingConfigurationController::class,
+                        'deleteZone',
+                    ]);
+                    Route::post('/shipping-rates', [ShippingConfigurationController::class, 'storeRate']);
+                    Route::put('/shipping-rates/{shippingRate}', [
+                        ShippingConfigurationController::class,
+                        'updateRate',
+                    ]);
+                    Route::delete('/shipping-rates/{shippingRate}', [
+                        ShippingConfigurationController::class,
+                        'deleteRate',
+                    ]);
+                });
+
+                Route::middleware('permission:settlements.view')->group(function () {
+                    Route::get('/settlements', [AdminSettlementController::class, 'settlements']);
+                    Route::get('/ledger', [AdminSettlementController::class, 'ledger']);
+                    Route::get('/settlement-holds', [AdminSettlementController::class, 'holds']);
+                    Route::get('/settlement-policy', [AdminSettlementController::class, 'policy']);
+                });
+                Route::middleware('permission:settlements.manage')->patch(
+                    '/settlement-policy',
+                    [AdminSettlementController::class, 'updatePolicy']
+                );
+                Route::middleware('permission:ledger.adjust')->post(
+                    '/ledger/adjustments',
+                    [AdminSettlementController::class, 'adjustLedger']
+                );
+                Route::middleware('permission:payouts.view')->group(function () {
+                    Route::get('/payouts', [AdminSettlementController::class, 'payouts']);
+                    Route::get('/payouts/{payout}', [AdminSettlementController::class, 'showPayout']);
+                });
+                Route::middleware('permission:payouts.manage')->group(function () {
+                    Route::patch('/payouts/{payout}/approve', [AdminSettlementController::class, 'approvePayout']);
+                    Route::patch('/payouts/{payout}/reject', [AdminSettlementController::class, 'rejectPayout']);
+                    Route::post('/payouts/{payout}/process', [AdminSettlementController::class, 'processPayout']);
+                    Route::post('/payouts/{payout}/complete', [AdminSettlementController::class, 'completePayout']);
+                    Route::post('/payouts/{payout}/fail', [AdminSettlementController::class, 'failPayout']);
+                });
+            });
+
         // Seller applications
         Route::prefix('seller-applications')->group(function () {
 
@@ -72,7 +337,7 @@ Route::prefix('v1')->group(function () {
 
             Route::get('/{sellerApplication}', [
                 SellerApplicationController::class,
-                'show'
+                'show',
             ]);
         });
 
@@ -83,12 +348,12 @@ Route::prefix('v1')->group(function () {
 
                 Route::get('/seller-applications', [
                     AdminSellerApplicationController::class,
-                    'index'
+                    'index',
                 ]);
 
                 Route::get('/seller-applications/{sellerApplication}', [
                     AdminSellerApplicationController::class,
-                    'show'
+                    'show',
                 ]);
             });
 
@@ -114,12 +379,12 @@ Route::prefix('v1')->group(function () {
 
                 Route::get('/stores', [
                     AdminStoreController::class,
-                    'index'
+                    'index',
                 ]);
 
                 Route::get('/stores/{store}', [
                     AdminStoreController::class,
-                    'show'
+                    'show',
                 ]);
             });
 
@@ -145,12 +410,12 @@ Route::prefix('v1')->group(function () {
 
                 Route::get('/categories', [
                     CategoryController::class,
-                    'index'
+                    'index',
                 ]);
 
                 Route::get('/categories/{category}', [
                     CategoryController::class,
-                    'show'
+                    'show',
                 ]);
             });
 
@@ -161,32 +426,32 @@ Route::prefix('v1')->group(function () {
 
                 Route::post('/categories', [
                     CategoryController::class,
-                    'store'
+                    'store',
                 ]);
 
                 Route::put('/categories/{category}', [
                     CategoryController::class,
-                    'update'
+                    'update',
                 ]);
 
                 Route::delete('/categories/{category}', [
                     CategoryController::class,
-                    'destroy'
+                    'destroy',
                 ]);
             });
-        
+
         // Admin Inventory Dashboard
         Route::prefix('admin/inventory')
             ->middleware('permission:inventory.dashboard.global.view')
             ->group(function () {
                 Route::get('/summary', [
                     AdminInventoryDashboardController::class,
-                    'summary'
+                    'summary',
                 ]);
 
                 Route::get('/low-stock', [
                     AdminInventoryDashboardController::class,
-                    'lowStock'
+                    'lowStock',
                 ]);
             });
 
@@ -196,15 +461,15 @@ Route::prefix('v1')->group(function () {
             ->group(function () {
                 Route::get('/summary', [
                     VendorInventoryDashboardController::class,
-                    'summary'
+                    'summary',
                 ]);
 
                 Route::get('/low-stock', [
                     VendorInventoryDashboardController::class,
-                    'lowStock'
+                    'lowStock',
                 ]);
             });
-                
+
         // ==========================================
         // CATEGORY SPECIFICATIONS
         // ==========================================
@@ -241,9 +506,21 @@ Route::prefix('v1')->group(function () {
                         [CategorySpecificationController::class, 'destroy']
                     );
             });
-        
+
         // Admin Payment Method Management
         Route::prefix('admin')->group(function () {
+
+            Route::middleware('permission:payments.view')->group(function () {
+                Route::get('/payments', [AdminPaymentController::class, 'index']);
+                Route::get('/payments/{payment}', [AdminPaymentController::class, 'show']);
+                Route::get('/payment-events', [AdminPaymentController::class, 'events']);
+                Route::get('/payment-reconciliations', [AdminPaymentController::class, 'reconciliations']);
+                Route::get('/payment-reconciliation-candidates', [AdminPaymentController::class, 'reconciliationCandidates']);
+            });
+
+            Route::middleware('permission:payments.manage')->group(function () {
+                Route::post('/payments/{payment}/reconcile', [AdminPaymentController::class, 'reconcile']);
+            });
 
             Route::middleware('permission:payments.view')->group(function () {
                 Route::get('/payment-methods', [
@@ -294,30 +571,15 @@ Route::prefix('v1')->group(function () {
                 ]);
             });
 
-            // Manage refunds
+            // Initiate provider-side refunds; final status is webhook-owned.
             Route::middleware('permission:payments.manage')->group(function () {
-                Route::patch('/refunds/{refund}/processing', [
+                Route::post('/refunds/{refund}/initiate', [
                     AdminRefundController::class,
-                    'processing',
-                ]);
-
-                Route::patch('/refunds/{refund}/success', [
-                    AdminRefundController::class,
-                    'success',
-                ]);
-
-                Route::patch('/refunds/{refund}/failed', [
-                    AdminRefundController::class,
-                    'failed',
-                ]);
-
-                Route::patch('/refunds/{refund}/cancel', [
-                    AdminRefundController::class,
-                    'cancel',
+                    'initiate',
                 ]);
             });
         });
-        
+
         // Payment Methods - Customer
         Route::get('/payment-methods', [
             PaymentMethodController::class,
@@ -351,6 +613,11 @@ Route::prefix('v1')->group(function () {
         Route::get('/payments/{payment}', [
             PaymentController::class,
             'show',
+        ]);
+
+        Route::post('/payments/{payment}/cancel', [
+            PaymentController::class,
+            'cancel',
         ]);
 
         // ==========================================
@@ -472,7 +739,7 @@ Route::prefix('v1')->group(function () {
             Route::delete('/{specification}', [ProductSpecificationController::class, 'destroy'])
                 ->middleware('permission:products.update');
         });
-               
+
         // Product Image Management
         Route::prefix('products/{product}/images')->group(function () {
 
@@ -489,12 +756,12 @@ Route::prefix('v1')->group(function () {
 
                 Route::put('/{image}/primary', [
                     ProductImageController::class,
-                    'setPrimary'
+                    'setPrimary',
                 ]);
 
                 Route::delete('/{image}', [
                     ProductImageController::class,
-                    'destroy'
+                    'destroy',
                 ]);
             });
         });
@@ -516,17 +783,17 @@ Route::prefix('v1')->group(function () {
 
             Route::get('/inventories', [
                 InventoryController::class,
-                'index'
+                'index',
             ]);
 
             Route::get('/inventories/{inventory}', [
                 InventoryController::class,
-                'show'
+                'show',
             ]);
 
             Route::get('/inventories/{inventory}/movements', [
                 InventoryController::class,
-                'movements'
+                'movements',
             ]);
         });
 
@@ -535,12 +802,12 @@ Route::prefix('v1')->group(function () {
 
             Route::post('/products/{product}/inventory', [
                 InventoryController::class,
-                'storeProduct'
+                'storeProduct',
             ]);
 
             Route::post('/product-variants/{variant}/inventory', [
                 InventoryController::class,
-                'storeVariant'
+                'storeVariant',
             ]);
         });
 
@@ -549,27 +816,27 @@ Route::prefix('v1')->group(function () {
 
             Route::post('/inventories/{inventory}/stock-in', [
                 InventoryController::class,
-                'stockIn'
+                'stockIn',
             ]);
 
             Route::post('/inventories/{inventory}/stock-out', [
                 InventoryController::class,
-                'stockOut'
+                'stockOut',
             ]);
 
             Route::post('/inventories/{inventory}/adjust', [
                 InventoryController::class,
-                'adjust'
+                'adjust',
             ]);
 
             Route::post('/inventories/{inventory}/reserve', [
                 InventoryController::class,
-                'reserve'
+                'reserve',
             ]);
 
             Route::post('/inventories/{inventory}/release', [
                 InventoryController::class,
-                'release'
+                'release',
             ]);
         });
     });

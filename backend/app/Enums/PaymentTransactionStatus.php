@@ -5,6 +5,7 @@ namespace App\Enums;
 enum PaymentTransactionStatus: string
 {
     case PENDING = 'pending';
+    case PROCESSING = 'processing';
     case SUCCESS = 'success';
     case FAILED = 'failed';
     case EXPIRED = 'expired';
@@ -14,6 +15,7 @@ enum PaymentTransactionStatus: string
     {
         return match ($this) {
             self::PENDING => 'Menunggu Proses',
+            self::PROCESSING => 'Sedang Diproses',
             self::SUCCESS => 'Berhasil',
             self::FAILED => 'Gagal',
             self::EXPIRED => 'Kedaluwarsa',

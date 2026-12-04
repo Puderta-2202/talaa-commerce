@@ -35,6 +35,7 @@ class PaymentMethodController extends Controller
                     'type' => $method->type,
                     'provider' => $method->provider,
                     'instructions' => $method->instructions,
+                    'configuration' => $method->safePublicConfiguration(),
                 ]),
             'meta' => [
                 'current_page' => $paymentMethods->currentPage(),
@@ -64,6 +65,7 @@ class PaymentMethodController extends Controller
                 'type' => $paymentMethod->type,
                 'provider' => $paymentMethod->provider,
                 'instructions' => $paymentMethod->instructions,
+                'configuration' => $paymentMethod->safePublicConfiguration(),
             ],
         ]);
     }

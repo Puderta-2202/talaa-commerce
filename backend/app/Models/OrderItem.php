@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class OrderItem extends Model
 {
@@ -25,6 +26,7 @@ class OrderItem extends Model
         'total',
         'unit_weight',
         'total_weight',
+        'pricing_snapshot',
     ];
 
     protected function casts(): array
@@ -39,6 +41,7 @@ class OrderItem extends Model
             'total' => 'decimal:2',
             'unit_weight' => 'decimal:3',
             'total_weight' => 'decimal:3',
+            'pricing_snapshot' => 'array',
         ];
     }
 
@@ -61,5 +64,15 @@ class OrderItem extends Model
     public function variant(): BelongsTo
     {
         return $this->belongsTo(ProductVariant::class, 'product_variant_id');
+    }
+
+    public function returnItems(): HasMany
+    {
+        return $this->hasMany(ReturnItem::class);
+    }
+
+    public function disputes(): HasMany
+    {
+        return $this->hasMany(Dispute::class);
     }
 }

@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\InitiatePaymentRequest;
+use App\Models\Order;
 use App\Models\OrderGroup;
 use App\Models\Payment;
 use App\Models\PaymentMethod;
+use App\Modules\Payment\Services\PaymentLifecycleService;
 use App\Modules\Payment\Services\PaymentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,12 +33,12 @@ class PaymentController extends Controller
                         $request->user()->id
                     );
                 })
-                ->orWhereHas('order.orderGroup', function ($orderGroupQuery) use ($request) {
-                    $orderGroupQuery->where(
-                        'user_id',
-                        $request->user()->id
-                    );
-                });
+                    ->orWhereHas('order.orderGroup', function ($orderGroupQuery) use ($request) {
+                        $orderGroupQuery->where(
+                            'user_id',
+                            $request->user()->id
+                        );
+                    });
             })
             ->with([
                 'paymentMethod:id,code,name,type',
@@ -52,66 +55,45 @@ class PaymentController extends Controller
      * Create payment for an order group.
      */
     public function store(
-        Request $request,
-        OrderGroup $orderGroup
+        InitiatePaymentRequest $request,
+        OrderGroup $orderGroup,
+        PaymentLifecycleService $lifecycle
     ): JsonResponse {
-        $validated = $request->validate([
-            'payment_method_id' => [
-                'required',
-                'integer',
-                'exists:payment_methods,id',
-            ],
-        ]);
-
-        // Ensure the order group belongs to the authenticated user.
         abort_unless(
             $orderGroup->user_id === $request->user()->id,
             404
         );
 
-        $paymentMethod = PaymentMethod::findOrFail(
-            $validated['payment_method_id']
+        $idempotencyKey = trim((string) $request->header('Idempotency-Key'));
+        abort_if($idempotencyKey === '' || strlen($idempotencyKey) > 150, 400, 'A valid Idempotency-Key header is required.');
+
+        $result = $lifecycle->initiate(
+            (int) $request->user()->id,
+            (int) $orderGroup->id,
+            (int) $request->validated('payment_method_id'),
+            $idempotencyKey
         );
 
-        // Create payment and transaction atomically.
-        $result = DB::transaction(function () use (
-            $orderGroup,
-            $paymentMethod
-        ) {
-            $payment = $this->paymentService->createPaymentForOrderGroup(
-                $orderGroup,
-                $paymentMethod
-            );
-
-            $transaction = $this->paymentService->createPendingTransaction(
-                $payment,
-                [
-                    'source' => 'api',
-                    'payment_method' => $paymentMethod->code,
-                ]
-            );
-
-            return [
-                'payment' => $payment->fresh([
-                    'paymentMethod',
-                    'orderGroup',
-                ]),
-                'transaction' => [
-                    'id' => $transaction->id,
-                    'transaction_number' => $transaction->transaction_number,
-                    'type' => $transaction->type,
-                    'status' => $transaction->status,
-                    'amount' => $transaction->amount,
-                    'processed_at' => $transaction->processed_at,
-                    'created_at' => $transaction->created_at,
-                ],
-            ];
-        });
-
         return response()->json([
-            'message' => 'Payment created successfully.',
-            'data' => $result,
-        ], 201);
+            'message' => 'Payment initiation accepted; final status awaits a verified provider event.',
+            'data' => [
+                'payment' => [
+                    'id' => $result['payment']->id,
+                    'payment_number' => $result['payment']->payment_number,
+                    'amount' => $result['payment']->amount,
+                    'currency' => $result['payment']->currency,
+                    'status' => $result['payment']->status,
+                    'expires_at' => $result['payment']->expires_at,
+                ],
+                'transaction' => [
+                    'id' => $result['transaction']->id,
+                    'transaction_number' => $result['transaction']->transaction_number,
+                    'status' => $result['transaction']->status,
+                ],
+                'provider_data' => $result['public_data'] ?? [],
+                'idempotent_replay' => $result['replayed'],
+            ],
+        ], $result['replayed'] ? 200 : 201);
     }
 
     /**
@@ -119,7 +101,7 @@ class PaymentController extends Controller
      */
     public function storeCod(
         Request $request,
-        \App\Models\Order $order
+        Order $order
     ): JsonResponse {
         // Ensure the order belongs to the authenticated customer.
         abort_unless(
@@ -231,5 +213,25 @@ class PaymentController extends Controller
                 ),
             ],
         ]);
+    }
+
+    public function cancel(
+        Request $request,
+        Payment $payment,
+        PaymentLifecycleService $lifecycle
+    ): JsonResponse {
+        $result = $lifecycle->requestCancellation(
+            (int) $request->user()->id,
+            (int) $payment->id
+        );
+
+        return response()->json([
+            'message' => 'Cancellation requested; payment status changes only after a verified provider event.',
+            'data' => [
+                'payment_id' => $result['payment']->id,
+                'status' => $result['payment']->status,
+                'cancellation_status' => $result['cancellation_status'],
+            ],
+        ], 202);
     }
 }

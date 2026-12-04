@@ -63,6 +63,7 @@ class ProductVariant extends Model
             'product_variant_id'
         );
     }
+
     public function inventory(): HasOne
     {
         return $this->hasOne(
@@ -70,8 +71,14 @@ class ProductVariant extends Model
             'product_variant_id'
         );
     }
+
     public function orderItems(): HasMany
     {
         return $this->hasMany(OrderItem::class, 'product_variant_id');
+    }
+
+    public function cartItems(): HasMany
+    {
+        return $this->hasMany(CartItem::class, 'product_variant_id');
     }
 }
